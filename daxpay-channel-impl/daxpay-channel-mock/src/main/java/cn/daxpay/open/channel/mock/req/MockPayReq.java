@@ -59,6 +59,10 @@ public class MockPayReq {
     /// 主应用回调地址(mock 扮演三方在支付终态时回推)
     private String notifyUrl;
 
+    /// 同步回跳地址(平台结果页 /pay-result/{tradeNo}; 仅支持同步回跳的支付方式下发, 可空)
+    /// 支付终态后由确认页把浏览器带回该地址
+    private String returnUrl;
+
     /// 商户号(透传, 可选, mock 侧留痕展示用)
     private String mchNo;
 

@@ -16,7 +16,8 @@ import org.springframework.stereotype.Service;
 ///
 /// 内部 camelCase DTO ↔ 网关 snake_case 报文互转(字段映射按契约 §七命名对照):
 /// mchNo→mchid、channelMchNo→sub_mchid、authCode→auth_code、appId→app_id、bizOrderNo→biz_order_no、
-/// goodsDetail→goods_detail、expireTime(yyyy-MM-dd HH:mm:ss)→RFC3339 expire_time、notifyUrl→notify_url; 响应逐字段 snake→camel。
+/// goodsDetail→goods_detail、expireTime(yyyy-MM-dd HH:mm:ss)→RFC3339 expire_time、notifyUrl→notify_url、
+/// returnUrl→return_url; 响应逐字段 snake→camel。
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -44,7 +45,9 @@ public class MockPayService {
                 .put("app_id", req.getAppId())
                 // 买家 openid(微信 JSAPI/小程序校验链必填; 可空, 空不写入报文; 网关键 open_id)
                 .put("open_id", req.getOpenId())
-                .put("notify_url", req.getNotifyUrl());
+                .put("notify_url", req.getNotifyUrl())
+                // 同步回跳地址(平台结果页; 仅支持同步回跳的支付方式由主应用下发, 可空, 空不写入报文)
+                .put("return_url", req.getReturnUrl());
         // 过期时间边界转换: 内部 yyyy-MM-dd HH:mm:ss → 网关 RFC3339(+08:00)
         if (StrUtil.isNotBlank(req.getExpireTime())) {
             builder.put("expire_time", MockDateUtil.internalToRfc3339(req.getExpireTime()));
