@@ -12,7 +12,7 @@ import lombok.Getter;
 public enum DouyinPayMethod {
     /// 扫码支付(NATIVE, 返回 codeUrl 二维码链接)
     QR("QR"),
-    /// 小程序/JSAPI 支付(返回 prepayId, 需传入 openId)
+    /// JSAPI 支付(网站应用, 返回 prepayId, 需传入 openId)
     JSAPI("JSAPI"),
     /// H5 支付(返回 h5Url 跳转链接)
     H5("H5"),
