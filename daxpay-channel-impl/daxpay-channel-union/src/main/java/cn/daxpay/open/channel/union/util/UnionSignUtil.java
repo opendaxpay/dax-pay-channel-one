@@ -13,6 +13,7 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
@@ -80,12 +81,13 @@ public class UnionSignUtil {
     ///
     /// 银联回调为 form 参数, 含 signature(签名串)与 signPubKeyCert(银联签名证书 Base64)。
     /// 验签步骤:
-    /// 1. 解析 signPubKeyCert 为 X509Certificate, 取公钥
-    /// 2. 待验签串: 字典序拼接排除 signature
-    /// 3. SHA256withRSA 公钥校验 signature
+    /// 1. 解析 signPubKeyCert 为 X509Certificate
+    /// 2. 用凭证中的银联中级证书与根证书校验证书链与有效期(拒绝自签或非银联签发的证书)
+    /// 3. 待验签串: 字典序拼接排除 signature
+    /// 4. SHA256withRSA 公钥校验 signature
     ///
     /// @param params 回调参数(含 signature / signPubKeyCert)
-    /// @param cred   通道凭证(备用, 当前直接使用回调自带的 signPubKeyCert)
+    /// @param cred   通道凭证(含银联中级证书与根证书, 用于证书链校验)
     /// @return 验签是否通过
     public boolean verifyCallback(Map<String, ?> params, UnionSdkCredential cred) {
         String sign = String.valueOf(params.get("signature"));
@@ -95,9 +97,9 @@ public class UnionSignUtil {
             return false;
         }
         try {
-            byte[] certBytes = Base64.getDecoder().decode(signPubKeyCert);
-            CertificateFactory cf = CertificateFactory.getInstance(CERT_TYPE);
-            X509Certificate cert = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(certBytes));
+            X509Certificate cert = parseCert(signPubKeyCert);
+            // 证书链校验: 回调证书必须由凭证中的银联中级证书签发, 中级证书必须由银联根证书签发
+            verifyCertChain(cert, cred);
             PublicKey publicKey = cert.getPublicKey();
             String signStr = buildSignString(params);
             Signature signature = Signature.getInstance(SIGN_ALGORITHM);
@@ -108,6 +110,33 @@ public class UnionSignUtil {
             log.error("验证云闪付回调签名异常", e);
             return false;
         }
+    }
+
+    /// 校验证书链与有效期
+    ///
+    /// 回调签名证书不可信: 银联会在 signPubKeyCert 中下发签名证书, 若不校验其签发者,
+    /// 攻击者可自签一张证书并用对应私钥签名回调, 伪造支付成功。
+    /// 校验方式: 回调证书 ← 中级证书 ← 根证书, 三段均校验有效期。
+    private void verifyCertChain(X509Certificate cert, UnionSdkCredential cred) throws Exception {
+        if (StrUtil.isBlank(cred.getAcpRootCert()) || StrUtil.isBlank(cred.getAcpMiddleCert())) {
+            throw new CertificateException("云闪付凭证缺少根证书或中级证书, 无法校验回调证书链");
+        }
+        X509Certificate middleCert = parseCert(cred.getAcpMiddleCert());
+        X509Certificate rootCert = parseCert(cred.getAcpRootCert());
+        // 有效期校验(回调证书与链上证书)
+        cert.checkValidity();
+        middleCert.checkValidity();
+        rootCert.checkValidity();
+        // 签发关系校验
+        cert.verify(middleCert.getPublicKey());
+        middleCert.verify(rootCert.getPublicKey());
+    }
+
+    /// 解析 Base64 编码的 X.509 证书
+    private X509Certificate parseCert(String base64Cert) throws Exception {
+        byte[] certBytes = Base64.getDecoder().decode(base64Cert);
+        CertificateFactory cf = CertificateFactory.getInstance(CERT_TYPE);
+        return (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(certBytes));
     }
 
     /// 构建待签名字符串(过滤空值、排除 signature、按 key 字典序)
