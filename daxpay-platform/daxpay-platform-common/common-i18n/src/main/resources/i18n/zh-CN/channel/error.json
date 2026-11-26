@@ -35,6 +35,8 @@
   "alipayTransferFailed": "{0}",
   "alipayTransferQueryFailed": "{0}",
   "umsRequestFailed": "{0}",
+  "umsAppKeyBlank": "银联商务通讯密钥未配置，无法签名",
+  "umsSecretKeyBlank": "银联商务通讯密钥未配置，无法验签",
   "unionRequestFailed": "{0}",
   "unionSignFailed": "云闪付签名失败: {0}",
   "unionCertLoadFailed": "云闪付证书加载失败: {0}",

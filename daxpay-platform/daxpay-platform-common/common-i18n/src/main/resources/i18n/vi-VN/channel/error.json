@@ -35,6 +35,8 @@
   "alipayTransferFailed": "{0}",
   "alipayTransferQueryFailed": "{0}",
   "umsRequestFailed": "{0}",
+  "umsAppKeyBlank": "Chưa cấu hình khóa truyền thông UMS nên không thể ký",
+  "umsSecretKeyBlank": "Chưa cấu hình khóa truyền thông UMS nên không thể xác minh chữ ký",
   "unionRequestFailed": "{0}",
   "unionSignFailed": "UnionPay sign failed: {0}",
   "unionCertLoadFailed": "UnionPay cert load failed: {0}",

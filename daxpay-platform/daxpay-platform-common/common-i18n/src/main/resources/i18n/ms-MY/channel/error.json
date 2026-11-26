@@ -35,6 +35,8 @@
   "alipayTransferFailed": "{0}",
   "alipayTransferQueryFailed": "{0}",
   "umsRequestFailed": "{0}",
+  "umsAppKeyBlank": "Kunci komunikasi UMS belum dikonfigurasikan, tidak dapat menandatangani",
+  "umsSecretKeyBlank": "Kunci komunikasi UMS belum dikonfigurasikan, tidak dapat mengesahkan tandatangan",
   "unionRequestFailed": "{0}",
   "unionSignFailed": "UnionPay sign failed: {0}",
   "unionCertLoadFailed": "UnionPay cert load failed: {0}",

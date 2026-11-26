@@ -1,5 +1,7 @@
 package cn.daxpay.open.channel.ums.util;
 
+import cn.daxpay.open.platform.core.exception.ChannelErrorCode;
+import cn.daxpay.open.platform.core.exception.ChannelServiceException;
 import cn.hutool.core.util.HexUtil;
 import cn.hutool.core.util.StrUtil;
 import lombok.experimental.UtilityClass;
@@ -29,6 +31,12 @@ import java.util.stream.Collectors;
 @UtilityClass
 public class UmsSignUtil {
 
+    /// 签名密钥(appKey)缺失时的提示(i18n key)
+    private static final String APP_KEY_BLANK_MESSAGE_KEY = "channel.error.umsAppKeyBlank";
+
+    /// 验签密钥(secretKey)缺失时的提示(i18n key)
+    private static final String SECRET_KEY_BLANK_MESSAGE_KEY = "channel.error.umsSecretKeyBlank";
+
     /// 生成 OPEN-BODY-SIG 方式的 Authorization 头(扫码等 POST JSON 接口)
     ///
     /// 签名步骤:
@@ -41,7 +49,9 @@ public class UmsSignUtil {
     /// @param appKey 应用密钥(HmacSHA256 密钥)
     /// @param body   请求体 JSON 字符串
     /// @return 完整 Authorization 头值
+    /// @throws ChannelServiceException 通讯密钥(appKey)未配置
     public String getOpenBodySig(String appId, String appKey, String body) {
+        requireAppKey(appKey);
         String timestamp = UmsDateUtil.h5Timestamp();
         String nonce = UUID.randomUUID().toString().replace("-", "");
         String bodyDigest = sha256Hex(body.getBytes(StandardCharsets.UTF_8));
@@ -65,7 +75,9 @@ public class UmsSignUtil {
     /// @param nonce     随机字符串
     /// @param body      请求体 JSON 字符串
     /// @return Base64 签名串
+    /// @throws ChannelServiceException 通讯密钥(appKey)未配置
     public String getSignature(String appId, String appKey, String timestamp, String nonce, String body) {
+        requireAppKey(appKey);
         String bodyDigest = sha256Hex(body.getBytes(StandardCharsets.UTF_8));
         String signContent = appId + timestamp + nonce + bodyDigest;
         byte[] signature = hmacSha256(signContent.getBytes(StandardCharsets.UTF_8),
@@ -84,7 +96,10 @@ public class UmsSignUtil {
     /// @param callbackParam 回调参数(字段名→字段值)
     /// @param secretKey     通讯密钥
     /// @return 验签是否通过
+    /// @throws ChannelServiceException 通讯密钥(secretKey)未配置
     public boolean verifyCallback(Map<String, String> callbackParam, String secretKey) {
+        // 密钥缺失必须在 try 之外校验: 否则会被下方 catch 吞成"验签失败", 配置问题伪装成签名错误
+        requireSecretKey(secretKey);
         try {
             String sign = callbackParam.get("sign");
             String signType = callbackParam.get("signType");
@@ -125,6 +140,25 @@ public class UmsSignUtil {
                 url, appId, timestamp, nonce,
                 URLEncoder.encode(reqBody, StandardCharsets.UTF_8),
                 URLEncoder.encode(signature, StandardCharsets.UTF_8));
+    }
+
+    /// 校验签名密钥(appKey), 为空直接抛配置异常
+    ///
+    /// 签名为 `摘要(待签名串 + 密钥)`, 密钥为空(<code>null</code> 会被拼成字面量 "null")
+    /// 等于无密钥签名, 故在入口处显式拒绝。
+    private void requireAppKey(String appKey) {
+        if (StrUtil.isBlank(appKey)) {
+            log.error("银联商务通讯密钥(appKey)未配置");
+            throw new ChannelServiceException(ChannelErrorCode.INVALID_CONFIG.getCode(), APP_KEY_BLANK_MESSAGE_KEY);
+        }
+    }
+
+    /// 校验验签密钥(secretKey), 为空直接抛配置异常
+    private void requireSecretKey(String secretKey) {
+        if (StrUtil.isBlank(secretKey)) {
+            log.error("银联商务通讯密钥(secretKey)未配置");
+            throw new ChannelServiceException(ChannelErrorCode.INVALID_CONFIG.getCode(), SECRET_KEY_BLANK_MESSAGE_KEY);
+        }
     }
 
     /// SHA256 → 小写 hex 字符串
