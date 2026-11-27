@@ -14,7 +14,10 @@ public enum UnionPayBodyType {
     QR_CODE("QR_CODE"),
 
     /// 跳转链接(H5 支付, 前端 location.href 跳转银联收银台)
-    LINK("LINK");
+    LINK("LINK"),
+
+    /// 表单内容(H5 支付, 银联返回自动提交 HTML form, 前端写入页面后自动提交跳转银联收银台)
+    FROM("FROM");
 
     private final String code;
 }

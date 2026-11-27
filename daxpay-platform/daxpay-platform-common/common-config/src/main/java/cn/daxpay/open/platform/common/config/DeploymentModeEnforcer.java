@@ -15,8 +15,9 @@ import java.util.Objects;
 ///
 /// 裁剪拷贝自主应用 `dax-pay-open` 的 `common-config` 模块同名类(仅保留通道子应用真实存在的校验项)。
 /// 主应用校验 9 项(沙箱/超管/异常详情/Swagger/CORS/actuator/health/放行路径等), 通道子应用没有
-/// 认证体系、springdoc、全局沙箱开关、CORS 等设施, 故只保留 **actuator 端点暴露** 与 **health 详情**
-/// 两项校验。后续主应用 Enforcer 升级时, 本类需手动同步(仅同步这两项校验逻辑即可)。
+/// 认证体系、springdoc、全局沙箱开关、CORS 等设施, 故只保留 **actuator 端点暴露**、**health 详情**、
+/// **传输密钥不得为仓库内 dev 默认值** 三项校验。后续主应用 Enforcer 升级时, 本类需手动同步
+/// (仅同步这三项校验逻辑即可)。
 ///
 /// 通过 SPI(`META-INF/spring.factories`, 键 `org.springframework.boot.EnvironmentPostProcessor`) 注册,
 /// 在 [ConfigurableEnvironment] 就绪、ApplicationContext 创建之前运行, 是 Spring Boot 官方的
@@ -24,7 +25,7 @@ import java.util.Objects;
 ///
 /// 工作流程:
 /// - 推断部署模式: 显式 `daxpay.platform.deployment.mode` > 按 `spring.profiles.active` 推断(含 prod → PROD, 否则 → DEV)
-/// - `PROD` 模式下校验 actuator 端点暴露与 health 详情, 收集所有违规后一次性抛 [IllegalStateException] 拒绝启动
+/// - `PROD` 模式下校验 actuator 端点暴露、health 详情与传输密钥, 收集所有违规后一次性抛 [IllegalStateException] 拒绝启动
 /// - `DEV` 模式下完全跳过校验, 保持现有开发体验
 ///
 /// 部署模式与主应用联动: installer 通过共享 `.env.biz` 把同一个 `DEPLOY_MODE` 注入主应用与通道子应用容器,
@@ -43,6 +44,15 @@ public class DeploymentModeEnforcer implements EnvironmentPostProcessor {
             "auditevents", "shutdown", "prometheus"
     );
 
+    /// 通道传输密钥配置键(两侧 key 必须一致)
+    private static final String TRANSPORT_KEY_PROPERTY = "daxpay.channel.transport-encrypt.key";
+
+    /// 仓库内公开的 dev 默认传输密钥: 生产沿用等于没有传输加密(任何拿到源码的人都能解密/伪造报文)
+    private static final Set<String> DEV_TRANSPORT_KEYS = Set.of(
+            "0123456789abcdef0123456789abcdef",
+            "fedcba9876543210fedcba9876543210"
+    );
+
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment env, SpringApplication app) {
         // 推断部署模式
@@ -56,6 +66,7 @@ public class DeploymentModeEnforcer implements EnvironmentPostProcessor {
         List<String> errors = new ArrayList<>();
         checkActuatorEndpoints(env, errors);
         checkHealthShowDetails(env, errors);
+        checkTransportKey(env, errors);
 
         // 有 ERROR 则拒绝启动(失败信息由 Spring Boot 启动失败机制打印, 通过则静默)
         if (!errors.isEmpty()) {
@@ -108,6 +119,26 @@ public class DeploymentModeEnforcer implements EnvironmentPostProcessor {
         String showDetails = env.getProperty("management.endpoint.health.show-details", "never");
         if ("always".equalsIgnoreCase(showDetails)) {
             errors.add("  - management.endpoint.health.show-details = always  [会暴露内部状态, 改为 never 或 when-authorized]");
+        }
+    }
+
+    /// 校验通道传输密钥不是仓库内公开的 dev 默认值
+    ///
+    /// dev 默认值随源码公开, 生产沿用等于没有传输加密; 由环境变量注入独立密钥后不受影响。
+    /// 占位符未解析(环境变量缺失)时交由 Spring 启动期报错, 这里不重复。
+    private void checkTransportKey(ConfigurableEnvironment env, List<String> errors) {
+        String key;
+        try {
+            key = env.getProperty(TRANSPORT_KEY_PROPERTY);
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+        if (key == null || key.isBlank()) {
+            errors.add("  - " + TRANSPORT_KEY_PROPERTY + " 未配置  [生产必须由环境变量注入传输密钥]");
+            return;
+        }
+        if (DEV_TRANSPORT_KEYS.contains(key.trim())) {
+            errors.add("  - " + TRANSPORT_KEY_PROPERTY + " 使用仓库内公开的 dev 默认值  [生产必须改为环境变量注入的独立密钥]");
         }
     }
 

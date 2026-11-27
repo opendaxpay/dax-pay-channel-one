@@ -117,7 +117,7 @@ public class UnionPayService {
         return new UnionPayResp()
                 .setOutTradeNo(req.getOutTradeNo())
                 .setPayBody(html)
-                .setPayBodyType(UnionPayBodyType.LINK);
+                .setPayBodyType(UnionPayBodyType.FROM);
     }
 
     /// 构建银联公共参数(version/encoding/merId/txnTime/accessType/currencyCode)
