@@ -199,6 +199,13 @@ public class WechatIsvPayService {
         if (StrUtil.isNotBlank(req.getAttach())) {
             body.put("attach", req.getAttach());
         }
+        // 分账订单: 按微信 V3 统一下单模型透传 settle_info.profit_sharing=true(服务商 codepay 未由 SDK 封装,
+        // 字段口径与 NATIVE/JSAPI/APP/H5 一致; 空/false 时不设置, 保持请求体不变)
+        if (Boolean.TRUE.equals(req.getAllocation())) {
+            Map<String, Object> settleInfo = new LinkedHashMap<>();
+            settleInfo.put("profit_sharing", true);
+            body.put("settle_info", settleInfo);
+        }
 
         String url = String.format("%s/v3/pay/partner/transactions/codepay", service.getPayBaseUrl());
         String responseBody;
@@ -256,8 +263,15 @@ public class WechatIsvPayService {
         if (Objects.nonNull(req.getExpireTime())) {
             request.setTimeExpire(formatExpire(req.getExpireTime()));
         }
+        // 分账订单: 透传 settle_info.profit_sharing=true(空/false 时不设置, 保持请求体不变)
+        if (Boolean.TRUE.equals(req.getAllocation())) {
+            var settleInfo = new WxPayPartnerUnifiedOrderV3Request.SettleInfo();
+            settleInfo.setProfitSharing(true);
+            request.setSettleInfo(settleInfo);
+        }
         return request;
     }
+
 
     /// JSAPI 调起参数 → JSON
     private String toJsapiPayInfoJson(WxPayUnifiedOrderV3Result.JsapiResult r) {
