@@ -1,5 +1,6 @@
 package cn.daxpay.open.channel.alipay.service.pay;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alipay.api.AlipayApiException;
 import com.alipay.api.AlipayClient;
@@ -13,6 +14,7 @@ import cn.daxpay.open.channel.alipay.config.AlipaySdkConfig;
 import cn.daxpay.open.channel.alipay.enums.AlipayPayBodyType;
 import cn.daxpay.open.channel.alipay.req.AlipayPayReq;
 import cn.daxpay.open.channel.alipay.resp.AlipayPayResp;
+import cn.daxpay.open.platform.common.i18n.util.I18nUtil;
 import cn.daxpay.open.platform.common.util.PayUtil;
 import cn.daxpay.open.platform.core.exception.ChannelErrorCode;
 import cn.daxpay.open.platform.core.exception.ChannelServiceException;
@@ -24,6 +26,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.List;
 import java.util.Objects;
 
 /// # 支付宝通道支付服务
@@ -100,6 +103,8 @@ public class AlipayPayService {
         model.setTotalAmount(amount);
         model.setSubject(req.getSubject());
         model.setBody(req.getBody());
+        // 商品明细: 映射支付宝 goods_detail(price 由分转元), 空则不上送
+        applyGoodsDetail(model, req);
         model.setProductCode("QUICK_WAP_WAY");
         // 分账订单: 透传 royalty_freeze=true 冻结分账资金
         applyAllocation(model, req);
@@ -135,6 +140,8 @@ public class AlipayPayService {
         model.setTotalAmount(amount);
         model.setSubject(req.getSubject());
         model.setBody(req.getBody());
+        // 商品明细: 映射支付宝 goods_detail(price 由分转元), 空则不上送
+        applyGoodsDetail(model, req);
         model.setProductCode("QUICK_MSECURITY_PAY");
         // 分账订单: 透传 royalty_freeze=true 冻结分账资金
         applyAllocation(model, req);
@@ -165,6 +172,8 @@ public class AlipayPayService {
         model.setTotalAmount(amount);
         model.setSubject(req.getSubject());
         model.setBody(req.getBody());
+        // 商品明细: 映射支付宝 goods_detail(price 由分转元), 空则不上送
+        applyGoodsDetail(model, req);
         model.setProductCode("FAST_INSTANT_TRADE_PAY");
         // 分账订单: 透传 royalty_freeze=true 冻结分账资金
         applyAllocation(model, req);
@@ -200,6 +209,8 @@ public class AlipayPayService {
         model.setTotalAmount(amount);
         model.setSubject(req.getSubject());
         model.setBody(req.getBody());
+        // 商品明细: 映射支付宝 goods_detail(price 由分转元), 空则不上送
+        applyGoodsDetail(model, req);
         // 分账订单: 透传 royalty_freeze=true 冻结分账资金
         applyAllocation(model, req);
         request.setBizModel(model);
@@ -229,6 +240,8 @@ public class AlipayPayService {
         model.setTotalAmount(amount);
         model.setSubject(req.getSubject());
         model.setBody(req.getBody());
+        // 商品明细: 映射支付宝 goods_detail(price 由分转元), 空则不上送
+        applyGoodsDetail(model, req);
         model.setScene(SCENE_BAR_CODE);
         model.setAuthCode(req.getAuthCode());
         // 分账订单: 透传 royalty_freeze=true 冻结分账资金
@@ -271,20 +284,35 @@ public class AlipayPayService {
     /// 小程序/JSAPI 支付(JSAPI_PAY, `alipay.trade.create` 接口)
     ///
     /// 返回支付宝交易号(tradeNo), 由小程序 SDK 调起支付。
-    /// 买家标识 openId: `2088` 开头为支付宝用户ID(buyer_id), 否则视为小程序 openid。
+    /// 买家标识 openId: `2088` 开头为支付宝用户ID(buyer_id), 否则为小程序 openid, 按
+    /// 小程序应用(op_app_id)与调用方应用(credential.aliAppId)是否一致选用 buyer_open_id / op_buyer_open_id。
     private void payJsapi(AlipayClient client, AlipayPayReq req, String amount, AlipayPayResp resp) throws AlipayApiException {
+        // 小程序应用ID为 JSAPI_PAY 场景的必填项: 缺失时支付宝网关仅返回"op_app_id不能为空",
+        // 无法定位到配置层, 故在下单前拦截并给出可操作的业务错误
+        if (StrUtil.isBlank(req.getOpAppId())) {
+            throw new ChannelServiceException(ChannelErrorCode.VALIDATE_PARAMS.getCode(),
+                    "channel.error.alipayOpAppIdRequired");
+        }
         var request = new AlipayTradeCreateRequest();
         var model = new AlipayTradeCreateModel();
         model.setOutTradeNo(req.getOutTradeNo());
         model.setTotalAmount(amount);
         model.setSubject(req.getSubject());
         model.setBody(req.getBody());
+        // 商品明细: 映射支付宝 goods_detail(price 由分转元), 空则不上送
+        applyGoodsDetail(model, req);
         model.setProductCode(PRODUCT_JSAPI);
+        // 小程序应用ID: 最终唤起收银台支付所在的小程序 appId
+        model.setOpAppId(req.getOpAppId());
         // 买家标识: 2088 开头是支付宝用户ID, 否则为小程序 openid
         String openId = req.getOpenId();
         if (StrUtil.startWith(openId, BUYER_ID_PREFIX)) {
             model.setBuyerId(openId);
+        } else if (StrUtil.equals(req.getOpAppId(), req.getCredential().getAliAppId())) {
+            // 小程序应用与调用方应用一致(直连商户自有小程序): 买家标识属本应用, 用 buyer_open_id
+            model.setBuyerOpenId(openId);
         } else {
+            // 小程序应用与调用方应用不一致(服务商代调用/平台统一收银小程序): 用 op_buyer_open_id
             model.setOpBuyerOpenId(openId);
         }
         // 分账订单: 透传 royalty_freeze=true 冻结分账资金
@@ -333,6 +361,50 @@ public class AlipayPayService {
             // 该 Model 无 setExtendParams 方法(不应发生), 静默跳过
         } catch (Exception e) {
             throw new SdkCallException("设置分账标识失败: " + e.getMessage(), e);
+        }
+    }
+
+    /// 商品明细透传: 平台明细映射为支付宝 goods_detail, 并设置到各支付 Model
+    ///
+    /// 支付宝各支付方式 Model(AlipayTradeWapPayModel 等)均有 setGoodsDetail 方法但无公共接口,
+    /// 此处与 [#applyAllocation] 同款按运行时类型反射调用。
+    /// 平台单价单位为分, 支付宝 price 单位为元, 转换后按两位小数字面量上送。
+    /// 明细为空不上送; 该 Model 无 setGoodsDetail 方法时静默跳过。
+    private static void applyGoodsDetail(Object model, AlipayPayReq req) {
+        if (CollUtil.isEmpty(req.getGoodsDetail())) {
+            return;
+        }
+        List<GoodsDetail> details = req.getGoodsDetail().stream().map(item -> {
+            var detail = new GoodsDetail();
+            detail.setGoodsId(item.getGoodsId());
+            detail.setGoodsName(item.getGoodsName());
+            if (item.getQuantity() != null) {
+                detail.setQuantity(item.getQuantity().longValue());
+            }
+            // 平台单价为分, 支付宝要求元(两位小数字符串)
+            if (item.getUnitPrice() != null) {
+                detail.setPrice(PayUtil.conversionFenToYuan(item.getUnitPrice()).toPlainString());
+            }
+            // 可选字段: 商品分类/描述/展示链接映射支付宝对应参数
+            if (StrUtil.isNotBlank(item.getCategory())) {
+                detail.setGoodsCategory(item.getCategory());
+            }
+            if (StrUtil.isNotBlank(item.getDescription())) {
+                detail.setBody(item.getDescription());
+            }
+            if (StrUtil.isNotBlank(item.getShowUrl())) {
+                detail.setShowUrl(item.getShowUrl());
+            }
+            return detail;
+        }).toList();
+        try {
+            var method = model.getClass().getMethod("setGoodsDetail", List.class);
+            method.invoke(model, details);
+        } catch (NoSuchMethodException e) {
+            // 该 Model 无 setGoodsDetail 方法(不应发生), 静默跳过
+        } catch (Exception e) {
+            // 反射设置失败: 归入 SDK 调用失败并保留原始异常, 文案走 i18n(设置支付宝商品明细失败)
+            throw new SdkCallException(I18nUtil.get("channel.error.alipayGoodsDetailSetFailed", e.getMessage()), e);
         }
     }
 

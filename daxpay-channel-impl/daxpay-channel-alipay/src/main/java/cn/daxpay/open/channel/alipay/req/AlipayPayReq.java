@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /// # 支付宝通道支付请求
 ///
@@ -53,9 +54,15 @@ public class AlipayPayReq {
 
     /// 买家标识(JSAPI 小程序支付必填; 2088 开头为支付宝用户ID, 否则视为小程序 openid)
     private String openId;
+    /// 小程序应用ID(对应支付宝 op_app_id, JSAPI 支付必填)
+    /// 与主应用 AlipayPayReq 镜像; 为空时 JSAPI 支付在下单前即拒绝, 不放行到支付宝网关
+    private String opAppId;
 
     /// 是否分账订单(透传支付宝 royalty_freeze=true 冻结分账资金)
     private Boolean allocation;
+
+    /// 商品明细(子应用映射为支付宝 goods_detail, price 由分转元), 空则不上送
+    private List<AlipayGoodsDetail> goodsDetail;
 
     /// 通道调用凭证
     private AlipaySdkCredential credential;

@@ -10,6 +10,10 @@ import lombok.Data;
 public class AlipaySdkCredential {
     /// 支付宝应用ID
     private String aliAppId;
+    /// 小程序应用ID(对应支付宝 op_app_id, 仅 JSAPI 支付使用)
+    /// 直连模式取小程序类型应用的应用ID; 服务商模式取子商户侧小程序应用ID,
+    /// 不可复用 aliAppId(服务商应用身份)
+    private String miniAppId;
     /// 应用私钥
     private String privateKey;
     /// 支付宝公钥(公钥模式使用)
