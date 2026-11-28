@@ -64,5 +64,8 @@
   },
   "resultUnknown": "通道处理结果未知，正在确认最终状态",
   "wechatPayResultUnknown": "微信支付结果未知（订单可能已支付/付款码已被使用），正在确认最终状态: {0}",
-  "alipayPayResultUnknown": "支付宝支付结果未知（订单可能已支付/付款码已被使用），正在确认最终状态: {0}"
+  "alipayPayResultUnknown": "支付宝支付结果未知（订单可能已支付/付款码已被使用），正在确认最终状态: {0}",
+
+  "alipayAllocFailed": "支付宝分账失败: {0}",
+  "alipayAllocQueryFailed": "支付宝分账查询失败: {0}"
 }

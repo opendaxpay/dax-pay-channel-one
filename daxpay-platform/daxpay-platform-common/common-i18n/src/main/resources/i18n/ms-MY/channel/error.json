@@ -64,5 +64,8 @@
   },
   "resultUnknown": "Keputusan pemprosesan saluran tidak diketahui, sedang mengesahkan status akhir",
   "wechatPayResultUnknown": "Keputusan pembayaran WeChat tidak diketahui (pesanan mungkin telah dibayar/kod kebenaran telah digunakan), sedang mengesahkan status akhir: {0}",
-  "alipayPayResultUnknown": "Keputusan pembayaran Alipay tidak diketahui (pesanan mungkin telah dibayar/kod kebenaran telah digunakan), sedang mengesahkan status akhir: {0}"
+  "alipayPayResultUnknown": "Keputusan pembayaran Alipay tidak diketahui (pesanan mungkin telah dibayar/kod kebenaran telah digunakan), sedang mengesahkan status akhir: {0}",
+
+  "alipayAllocFailed": "Peruntukan Alipay gagal: {0}",
+  "alipayAllocQueryFailed": "Pertanyaan peruntukan Alipay gagal: {0}"
 }

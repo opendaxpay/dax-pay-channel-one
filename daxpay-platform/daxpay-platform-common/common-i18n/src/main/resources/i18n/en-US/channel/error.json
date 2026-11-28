@@ -64,5 +64,8 @@
   },
   "resultUnknown": "Channel result unknown, confirming final status",
   "wechatPayResultUnknown": "WeChat payment result unknown (order may be paid / auth code already used), confirming final status: {0}",
-  "alipayPayResultUnknown": "Alipay payment result unknown (order may be paid / auth code already used), confirming final status: {0}"
+  "alipayPayResultUnknown": "Alipay payment result unknown (order may be paid / auth code already used), confirming final status: {0}",
+
+  "alipayAllocFailed": "Alipay allocation failed: {0}",
+  "alipayAllocQueryFailed": "Alipay allocation query failed: {0}"
 }

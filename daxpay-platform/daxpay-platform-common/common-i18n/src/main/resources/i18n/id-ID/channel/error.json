@@ -64,5 +64,8 @@
   },
   "resultUnknown": "Hasil pemrosesan kanal tidak diketahui, sedang mengonfirmasi status akhir",
   "wechatPayResultUnknown": "Hasil pembayaran WeChat tidak diketahui (pesanan mungkin sudah dibayar/kode otorisasi sudah digunakan), sedang mengonfirmasi status akhir: {0}",
-  "alipayPayResultUnknown": "Hasil pembayaran Alipay tidak diketahui (pesanan mungkin sudah dibayar/kode otorisasi sudah digunakan), sedang mengonfirmasi status akhir: {0}"
+  "alipayPayResultUnknown": "Hasil pembayaran Alipay tidak diketahui (pesanan mungkin sudah dibayar/kode otorisasi sudah digunakan), sedang mengonfirmasi status akhir: {0}",
+
+  "alipayAllocFailed": "Alokasi Alipay gagal: {0}",
+  "alipayAllocQueryFailed": "Kueri alokasi Alipay gagal: {0}"
 }

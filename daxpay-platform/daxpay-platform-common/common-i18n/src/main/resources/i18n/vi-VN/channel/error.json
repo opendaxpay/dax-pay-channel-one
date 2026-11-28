@@ -64,5 +64,8 @@
   },
   "resultUnknown": "Kết quả xử lý kênh không xác định, đang xác nhận trạng thái cuối cùng",
   "wechatPayResultUnknown": "Kết quả thanh toán WeChat không xác định (đơn hàng có thể đã thanh toán/mã ủy quyền đã được sử dụng), đang xác nhận trạng thái cuối cùng: {0}",
-  "alipayPayResultUnknown": "Kết quả thanh toán Alipay không xác định (đơn hàng có thể đã thanh toán/mã ủy quyền đã được sử dụng), đang xác nhận trạng thái cuối cùng: {0}"
+  "alipayPayResultUnknown": "Kết quả thanh toán Alipay không xác định (đơn hàng có thể đã thanh toán/mã ủy quyền đã được sử dụng), đang xác nhận trạng thái cuối cùng: {0}",
+
+  "alipayAllocFailed": "Phân bổ Alipay thất bại: {0}",
+  "alipayAllocQueryFailed": "Truy vấn phân bổ Alipay thất bại: {0}"
 }
