@@ -105,6 +105,12 @@ public class WechatDirectPayController {
         return DaxResult.ok(wechatDirectAllocService.alloc(req));
     }
 
+    /// 分账完结(V3 profitsharing/orders/unfreeze, 解冻剩余冻结资金)
+    @PostMapping("/alloc-finish")
+    public DaxResult<WechatAllocResp> allocFinish(@Valid @RequestBody WechatAllocReq req) {
+        return DaxResult.ok(wechatDirectAllocService.finish(req));
+    }
+
     /// 分账同步(查询分账状态)
     @PostMapping("/alloc-sync")
     public DaxResult<WechatAllocResp> allocSync(@Valid @RequestBody WechatAllocReq req) {

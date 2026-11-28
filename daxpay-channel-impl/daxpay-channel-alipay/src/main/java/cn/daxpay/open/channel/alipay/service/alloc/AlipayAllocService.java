@@ -44,16 +44,16 @@ public class AlipayAllocService {
     private static final DateTimeFormatter DATE_FMT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    /// 发起分账(alipay.trade.order.settle)
+    /// 发起分账(alipay.trade.order.settle; 完结=空分账明细+royalty_finish=true 纯解冻, 同接口复用)
     public AlipayAllocResp alloc(AlipayAllocReq req) {
         AlipayClient client = AlipaySdkConfig.buildClient(req.getCredential());
         JSONObject bizContent = new JSONObject();
         bizContent.set("out_request_no", req.getOutRequestNo());
         bizContent.set("trade_no", req.getTradeNo());
         bizContent.set("royalty_mode", StrUtil.blankToDefault(req.getRoyaltyMode(), ROYALTY_MODE_ASYNC));
-        // 分账子参数
+        // 分账子参数(纯解冻完结时为空, 不上送 royalty_parameters)
         JSONArray royaltyParams = new JSONArray();
-        if (Objects.nonNull(req.getRoyaltyParameters())) {
+        if (Objects.nonNull(req.getRoyaltyParameters()) && !req.getRoyaltyParameters().isEmpty()) {
             for (AlipayAllocReq.RoyaltyParam rp : req.getRoyaltyParameters()) {
                 JSONObject item = new JSONObject();
                 item.set("trans_in", rp.getTransIn());
@@ -63,8 +63,14 @@ public class AlipayAllocService {
                 item.set("amount", fenToYuan(rp.getAmount()));
                 royaltyParams.add(item);
             }
+            bizContent.set("royalty_parameters", royaltyParams);
         }
-        bizContent.set("royalty_parameters", royaltyParams);
+        // 随单完结: extend_params.royalty_finish=true 解冻剩余冻结资金(分账即完结/纯解冻共用)
+        if (Boolean.TRUE.equals(req.getRoyaltyFinish())) {
+            JSONObject extendParams = new JSONObject();
+            extendParams.set("royalty_finish", true);
+            bizContent.set("extend_params", extendParams);
+        }
 
         AlipayTradeOrderSettleRequest request = new AlipayTradeOrderSettleRequest();
         request.setBizContent(JSONUtil.toJsonStr(bizContent));

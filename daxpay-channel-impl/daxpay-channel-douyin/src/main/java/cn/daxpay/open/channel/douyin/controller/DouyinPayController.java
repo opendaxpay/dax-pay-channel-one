@@ -106,6 +106,12 @@ public class DouyinPayController {
         return DaxResult.ok(douyinAllocService.alloc(req));
     }
 
+    /// 分账完结(解冻剩余冻结资金, 抖音 finishSplitFund)
+    @PostMapping("/alloc-finish")
+    public DaxResult<DouyinAllocResp> allocFinish(@Valid @RequestBody DouyinAllocReq req) {
+        return DaxResult.ok(douyinAllocService.finish(req));
+    }
+
     /// 分账同步(查询分账状态 querySplitFund)
     @PostMapping("/alloc-sync")
     public DaxResult<DouyinAllocResp> allocSync(@Valid @RequestBody DouyinAllocReq req) {

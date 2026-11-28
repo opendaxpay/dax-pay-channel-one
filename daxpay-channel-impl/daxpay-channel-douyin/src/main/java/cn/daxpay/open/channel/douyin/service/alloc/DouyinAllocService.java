@@ -8,6 +8,8 @@ import cn.daxpay.open.platform.core.exception.ChannelErrorCode;
 import cn.daxpay.open.platform.core.exception.ChannelServiceException;
 import cn.hutool.core.util.StrUtil;
 import com.douyinpay.api.splitfund.ApiSplitFundPaymentsService;
+import com.douyinpay.api.splitfund.models.ApiFinishSplitFundRequest;
+import com.douyinpay.api.splitfund.models.ApiFinishSplitFundResponse;
 import com.douyinpay.api.splitfund.models.ApiQuerySplitFundRequest;
 import com.douyinpay.api.splitfund.models.ApiQuerySplitFundResponse;
 import com.douyinpay.api.splitfund.models.ApiSplitFundResponse;
@@ -35,7 +37,7 @@ import java.util.Objects;
 @Service
 public class DouyinAllocService {
 
-    /// 发起分账(splitFund, unfreezeUnsplit=true 自动解冻剩余)
+    /// 发起分账(splitFund, unfreeze_unsplit 由完结模式决定)
     public DouyinAllocResp alloc(DouyinAllocReq req) {
         ApiSplitFundPaymentsService service = new ApiSplitFundPaymentsService.Builder()
                 .douyinpayClient(DouyinSdkConfig.buildClient(req.getCredential()))
@@ -47,7 +49,8 @@ public class DouyinAllocService {
         apiReq.setMerchantId(req.getCredential().getMchId());
         apiReq.setTradeNo(req.getTradeNo());
         apiReq.setOutTradeNo(req.getOutTradeNo());
-        apiReq.setUnfreezeUnsplit(true);
+        // null/true=随单解冻剩余(分账即完结, 兼容存量); false=保持冻结可多次分账
+        apiReq.setUnfreezeUnsplit(!Boolean.FALSE.equals(req.getUnfreezeUnsplit()));
         if (StrUtil.isNotBlank(req.getNotifyUrl())) {
             apiReq.setNotifyUrl(req.getNotifyUrl());
         }
@@ -74,6 +77,34 @@ public class DouyinAllocService {
             return resp;
         } catch (DouyinpayException e) {
             log.error("抖音分账发起失败: allocNo={}", req.getOutTradeNo(), e);
+            DouyinAllocResp resp = new DouyinAllocResp();
+            fillError(e, resp);
+            return resp;
+        }
+    }
+
+    /// 发起完结(finishSplitFund, 解冻剩余冻结资金给商户)
+    ///
+    /// 抖音完结为异步受理: 结果由查询(querySplitFund)/异步通知推进。
+    public DouyinAllocResp finish(DouyinAllocReq req) {
+        ApiSplitFundPaymentsService service = new ApiSplitFundPaymentsService.Builder()
+                .douyinpayClient(DouyinSdkConfig.buildClient(req.getCredential()))
+                .build();
+        ApiFinishSplitFundRequest apiReq = new ApiFinishSplitFundRequest();
+        apiReq.setMerchantId(req.getCredential().getMchId());
+        apiReq.setTransactionId(req.getTradeNo());
+        apiReq.setOutOrderNo(req.getOutTradeNo());
+        apiReq.setDescription("分账完结");
+        if (StrUtil.isNotBlank(req.getNotifyUrl())) {
+            apiReq.setNotifyUrl(req.getNotifyUrl());
+        }
+        try {
+            ApiFinishSplitFundResponse response = service.finishSplitFund(apiReq);
+            DouyinAllocResp resp = new DouyinAllocResp();
+            resp.setOrderId(response.getOrderId());
+            return resp;
+        } catch (DouyinpayException e) {
+            log.error("抖音分账完结发起失败: allocNo={}", req.getOutTradeNo(), e);
             DouyinAllocResp resp = new DouyinAllocResp();
             fillError(e, resp);
             return resp;
