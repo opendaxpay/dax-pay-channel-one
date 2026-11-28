@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /// # 微信通道支付请求
 ///
@@ -59,6 +60,9 @@ public class WechatPayReq {
 
     /// 是否分账订单(透传微信 profit_sharing=true)
     private Boolean allocation;
+
+    /// 商品明细(子应用映射为微信 detail.goods_detail, 单价单位分), 空则不上送
+    private List<WechatGoodsDetail> goodsDetail;
 
     /// 通道调用凭证
     private WechatSdkCredential credential;

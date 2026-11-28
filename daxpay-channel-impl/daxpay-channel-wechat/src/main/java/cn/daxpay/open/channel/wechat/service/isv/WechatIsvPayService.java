@@ -7,6 +7,7 @@ import cn.daxpay.open.channel.wechat.resp.WechatPayResp;
 import cn.daxpay.open.platform.core.exception.ChannelErrorCode;
 import cn.daxpay.open.platform.core.exception.ChannelServiceException;
 import cn.daxpay.open.platform.core.exception.SdkCallException;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.github.binarywang.wxpay.bean.request.WxPayPartnerUnifiedOrderV3Request;
 import com.github.binarywang.wxpay.bean.result.WxPayUnifiedOrderV3Result;
@@ -269,9 +270,36 @@ public class WechatIsvPayService {
             settleInfo.setProfitSharing(true);
             request.setSettleInfo(settleInfo);
         }
+        // 商品明细: 映射微信 detail.goods_detail(单价单位分), 空则不上送
+        if (CollUtil.isNotEmpty(req.getGoodsDetail())) {
+            var detail = new WxPayPartnerUnifiedOrderV3Request.Discount();
+            detail.setGoodsDetails(req.getGoodsDetail().stream().map(item -> {
+                var goods = new WxPayPartnerUnifiedOrderV3Request.GoodsDetail();
+                goods.setMerchantGoodsId(item.getGoodsId());
+                goods.setGoodsName(item.getGoodsName());
+                goods.setQuantity(item.getQuantity());
+                goods.setUnitPrice(toIntUnitPrice(item.getUnitPrice()));
+                return goods;
+            }).toList());
+            request.setDetail(detail);
+        }
         return request;
     }
 
+    /// 商品单价(分)转微信 int 入参: 为空或超 int 上限直接报错, 避免空值与静默截断
+    private static int toIntUnitPrice(Long unitPrice) {
+        if (unitPrice == null) {
+            // 微信商品明细必填商品单价(分)
+            throw new ChannelServiceException(ChannelErrorCode.VALIDATE_PARAMS.getCode(),
+                    "channel.error.wechatGoodsUnitPriceRequired");
+        }
+        if (unitPrice > Integer.MAX_VALUE) {
+            // 微信商品单价超出通道上限(分)
+            throw new ChannelServiceException(ChannelErrorCode.VALIDATE_PARAMS.getCode(),
+                    "channel.error.wechatGoodsUnitPriceTooLarge", unitPrice);
+        }
+        return unitPrice.intValue();
+    }
 
     /// JSAPI 调起参数 → JSON
     private String toJsapiPayInfoJson(WxPayUnifiedOrderV3Result.JsapiResult r) {
