@@ -10,6 +10,7 @@ import cn.daxpay.open.channel.wechat.req.WechatTransferReq;
 import cn.daxpay.open.channel.wechat.req.WechatAllocReq;
 import cn.daxpay.open.channel.wechat.req.WechatAllocReceiverReq;
 import cn.daxpay.open.channel.wechat.resp.WechatCallbackParseResp;
+import cn.daxpay.open.channel.wechat.resp.WechatComplaintCallbackParseResp;
 import cn.daxpay.open.channel.wechat.resp.WechatTransferCallbackParseResp;
 import cn.daxpay.open.channel.wechat.resp.WechatCloseResp;
 import cn.daxpay.open.channel.wechat.resp.WechatPayResp;
@@ -145,5 +146,11 @@ public class WechatDirectPayController {
     @PostMapping("/callback/parse-transfer")
     public DaxResult<WechatTransferCallbackParseResp> parseTransferCallback(@RequestBody WechatCallbackParseReq req) {
         return DaxResult.ok(wechatCallbackParseService.parseTransfer(req));
+    }
+
+    /// 投诉回调验签解析(主应用转发)
+    @PostMapping("/callback/parse-complaint")
+    public DaxResult<WechatComplaintCallbackParseResp> parseComplaintCallback(@RequestBody WechatCallbackParseReq req) {
+        return DaxResult.ok(wechatCallbackParseService.parseComplaint(req));
     }
 }

@@ -1,22 +1,29 @@
 package cn.daxpay.open.channel.wechat.service.complaint;
 
 import cn.daxpay.open.channel.wechat.config.WechatSdkConfig;
+import cn.daxpay.open.channel.wechat.req.WechatComplaintDetailReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintDownloadImageReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintFinishReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintListReq;
+import cn.daxpay.open.channel.wechat.req.WechatComplaintNotifyUrlQueryReq;
+import cn.daxpay.open.channel.wechat.req.WechatComplaintNotifyUrlReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintReplyReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintUploadImageReq;
 import cn.daxpay.open.channel.wechat.resp.WechatComplaintImageResp;
 import cn.daxpay.open.channel.wechat.resp.WechatComplaintItemResp;
 import cn.daxpay.open.channel.wechat.resp.WechatComplaintListResp;
 import cn.daxpay.open.channel.wechat.resp.WechatComplaintNegoItemResp;
+import cn.daxpay.open.channel.wechat.resp.WechatComplaintNotifyUrlResp;
 import cn.daxpay.open.platform.core.exception.ChannelErrorCode;
 import cn.daxpay.open.platform.core.exception.ChannelServiceException;
 import cn.daxpay.open.platform.core.exception.SdkCallException;
 import cn.hutool.core.codec.Base64;
 import cn.hutool.core.util.StrUtil;
 import com.github.binarywang.wxpay.bean.complaint.CompleteRequest;
+import com.github.binarywang.wxpay.bean.complaint.ComplaintDetailRequest;
 import com.github.binarywang.wxpay.bean.complaint.ComplaintDetailResult;
+import com.github.binarywang.wxpay.bean.complaint.ComplaintNotifyUrlRequest;
+import com.github.binarywang.wxpay.bean.complaint.ComplaintNotifyUrlResult;
 import com.github.binarywang.wxpay.bean.complaint.ComplaintRequest;
 import com.github.binarywang.wxpay.bean.complaint.ComplaintResult;
 import com.github.binarywang.wxpay.bean.complaint.NegotiationHistoryRequest;
@@ -138,6 +145,34 @@ public class WechatComplaintService {
         return resp;
     }
 
+    /// 查询单笔投诉详情(按 complaint_id 回查, 附带协商历史全量)
+    ///
+    /// 服务商模式查询详情 URL 仅含 complaint_id, 不额外拼 complainedt_mchid;
+    /// 通道侧投诉单不存在时按 SDK 调用失败口径抛出(由调用方按异常提示)。
+    public WechatComplaintItemResp detail(WechatComplaintDetailReq req) {
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
+        ComplaintDetailRequest detailReq = new ComplaintDetailRequest();
+        detailReq.setComplaintId(req.getComplaintId());
+        ComplaintDetailResult result;
+        try {
+            result = service.getComplaintsService().getComplaint(detailReq);
+        } catch (WxPayException e) {
+            log.error("微信投诉详情查询失败: complaintId={}", req.getComplaintId(), e);
+            throw new SdkCallException(e.getMessage(), e);
+        } catch (Exception e) {
+            // BadPaddingException 等解密异常统一按 SDK 调用失败透传
+            throw new SdkCallException(e.getMessage(), e);
+        }
+        if (result == null) {
+            // 通道未返回详情视为调用异常, 不吞成 null
+            throw new SdkCallException("微信投诉详情查询无返回: " + req.getComplaintId());
+        }
+        WechatComplaintItemResp item = toItem(result);
+        // 协商历史逐单拉取(时间线由主应用按 log_id 幂等落库)
+        item.setNegos(queryNegotiations(service, req.getComplaintId()));
+        return item;
+    }
+
     /// 拉取单条投诉的协商历史(全量分页, 失败返回已拉部分不阻断整体同步)
     private List<WechatComplaintNegoItemResp> queryNegotiations(WxPayService service, String complaintId) {
         List<WechatComplaintNegoItemResp> negos = new ArrayList<>();
@@ -245,6 +280,46 @@ public class WechatComplaintService {
         }
     }
 
+    // ==================== 投诉通知地址 ====================
+
+    /// 注册商户投诉通知地址(notify-url, 微信仅接受 HTTPS 地址)
+    ///
+    /// 同一商户号只维护一个地址, 已存在时先删除再注册。
+    public WechatComplaintNotifyUrlResp addNotifyUrl(WechatComplaintNotifyUrlReq req) {
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
+        ComplaintNotifyUrlRequest request = new ComplaintNotifyUrlRequest();
+        request.setUrl(req.getUrl());
+        try {
+            ComplaintNotifyUrlResult result = service.getComplaintsService().addComplaintNotifyUrl(request);
+            return toNotifyUrlResp(result);
+        } catch (WxPayException e) {
+            log.error("微信投诉通知地址注册失败: url={}", req.getUrl(), e);
+            throw new SdkCallException(e.getMessage(), e);
+        }
+    }
+
+    /// 查询商户投诉通知地址(未注册时微信返回空地址)
+    public WechatComplaintNotifyUrlResp getNotifyUrl(WechatComplaintNotifyUrlQueryReq req) {
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
+        try {
+            return toNotifyUrlResp(service.getComplaintsService().getComplaintNotifyUrl());
+        } catch (WxPayException e) {
+            log.error("微信投诉通知地址查询失败", e);
+            throw new SdkCallException(e.getMessage(), e);
+        }
+    }
+
+    /// 删除商户投诉通知地址
+    public void deleteNotifyUrl(WechatComplaintNotifyUrlQueryReq req) {
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
+        try {
+            service.getComplaintsService().deleteComplaintNotifyUrl();
+        } catch (WxPayException e) {
+            log.error("微信投诉通知地址删除失败", e);
+            throw new SdkCallException(e.getMessage(), e);
+        }
+    }
+
     // ==================== 转换 ====================
 
     /// SDK 投诉详情 → 标准化条目
@@ -301,6 +376,16 @@ public class WechatComplaintService {
         return resp;
     }
 
+    /// SDK 投诉通知地址 → 标准化响应(通道无返回时返回 null)
+    private WechatComplaintNotifyUrlResp toNotifyUrlResp(ComplaintNotifyUrlResult result) {
+        if (result == null) {
+            return null;
+        }
+        return new WechatComplaintNotifyUrlResp()
+                .setMchid(result.getMchid())
+                .setUrl(result.getUrl());
+    }
+
     /// 统一状态映射: PENDING/PROCESSING/PROCESSED → pending/processing/finished, 未知按处理中
     private String mapStatus(String complaintState) {
         if (StrUtil.isBlank(complaintState)) {
@@ -330,7 +415,7 @@ public class WechatComplaintService {
         }
     }
 
-    /// 时间窗转微信查询日期参数(yyyyMMdd, 按东八区折算)
+    /// 时间窗转微信查询日期参数(yyyy-MM-dd, 按东八区折算)
     private String toDateParam(OffsetDateTime time) {
         return DATE_PARAM.format(time.withOffsetSameInstant(CST).toLocalDate());
     }

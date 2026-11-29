@@ -1,12 +1,17 @@
 package cn.daxpay.open.channel.wechat.controller;
 
+import cn.daxpay.open.channel.wechat.req.WechatComplaintDetailReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintDownloadImageReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintFinishReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintListReq;
+import cn.daxpay.open.channel.wechat.req.WechatComplaintNotifyUrlQueryReq;
+import cn.daxpay.open.channel.wechat.req.WechatComplaintNotifyUrlReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintReplyReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintUploadImageReq;
 import cn.daxpay.open.channel.wechat.resp.WechatComplaintImageResp;
+import cn.daxpay.open.channel.wechat.resp.WechatComplaintItemResp;
 import cn.daxpay.open.channel.wechat.resp.WechatComplaintListResp;
+import cn.daxpay.open.channel.wechat.resp.WechatComplaintNotifyUrlResp;
 import cn.daxpay.open.channel.wechat.service.complaint.WechatComplaintService;
 import cn.daxpay.open.platform.core.result.DaxResult;
 import jakarta.validation.Valid;
@@ -34,6 +39,12 @@ public class WechatComplaintController {
         return DaxResult.ok(wechatComplaintService.list(req));
     }
 
+    /// 投诉单详情查询(按通道投诉单号回查单笔, 含协商历史)
+    @PostMapping("/detail")
+    public DaxResult<WechatComplaintItemResp> detail(@Valid @RequestBody WechatComplaintDetailReq req) {
+        return DaxResult.ok(wechatComplaintService.detail(req));
+    }
+
     /// 留言回复
     @PostMapping("/reply")
     public DaxResult<Void> reply(@Valid @RequestBody WechatComplaintReplyReq req) {
@@ -58,5 +69,24 @@ public class WechatComplaintController {
     @PostMapping("/download-image")
     public DaxResult<WechatComplaintImageResp> downloadImage(@Valid @RequestBody WechatComplaintDownloadImageReq req) {
         return DaxResult.ok(wechatComplaintService.downloadImage(req));
+    }
+
+    /// 投诉通知地址注册
+    @PostMapping("/notify-url/add")
+    public DaxResult<WechatComplaintNotifyUrlResp> addNotifyUrl(@Valid @RequestBody WechatComplaintNotifyUrlReq req) {
+        return DaxResult.ok(wechatComplaintService.addNotifyUrl(req));
+    }
+
+    /// 投诉通知地址查询
+    @PostMapping("/notify-url/get")
+    public DaxResult<WechatComplaintNotifyUrlResp> getNotifyUrl(@Valid @RequestBody WechatComplaintNotifyUrlQueryReq req) {
+        return DaxResult.ok(wechatComplaintService.getNotifyUrl(req));
+    }
+
+    /// 投诉通知地址删除
+    @PostMapping("/notify-url/delete")
+    public DaxResult<Void> deleteNotifyUrl(@Valid @RequestBody WechatComplaintNotifyUrlQueryReq req) {
+        wechatComplaintService.deleteNotifyUrl(req);
+        return DaxResult.ok(null);
     }
 }

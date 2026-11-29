@@ -1,6 +1,7 @@
 package cn.daxpay.open.channel.alipay.service.complaint;
 
 import cn.daxpay.open.channel.alipay.config.AlipaySdkConfig;
+import cn.daxpay.open.channel.alipay.req.AlipayComplaintDetailReq;
 import cn.daxpay.open.channel.alipay.req.AlipayComplaintFinishReq;
 import cn.daxpay.open.channel.alipay.req.AlipayComplaintListReq;
 import cn.daxpay.open.channel.alipay.req.AlipayComplaintReplyReq;
@@ -20,14 +21,17 @@ import com.alipay.api.AlipayApiException;
 import com.alipay.api.AlipayClient;
 import com.alipay.api.AlipayConstants;
 import com.alipay.api.FileItem;
+import com.alipay.api.domain.AlipaySecurityRiskComplaintInfoQueryModel;
 import com.alipay.api.domain.ComplaintInfoQueryResponse;
 import com.alipay.api.domain.ComplaintTradeInfo;
 import com.alipay.api.request.AlipaySecurityRiskComplaintFileUploadRequest;
 import com.alipay.api.request.AlipaySecurityRiskComplaintInfoBatchqueryRequest;
+import com.alipay.api.request.AlipaySecurityRiskComplaintInfoQueryRequest;
 import com.alipay.api.request.AlipaySecurityRiskComplaintProcessFinishRequest;
 import com.alipay.api.request.AlipaySecurityRiskComplaintReplySendRequest;
 import com.alipay.api.response.AlipaySecurityRiskComplaintFileUploadResponse;
 import com.alipay.api.response.AlipaySecurityRiskComplaintInfoBatchqueryResponse;
+import com.alipay.api.response.AlipaySecurityRiskComplaintInfoQueryResponse;
 import com.alipay.api.response.AlipaySecurityRiskComplaintProcessFinishResponse;
 import com.alipay.api.response.AlipaySecurityRiskComplaintReplySendResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -44,7 +48,7 @@ import java.util.List;
 /// # 支付宝通道投诉服务
 ///
 /// 对接 RiskGO 消费者投诉系列接口(alipay.security.risk.complaint.*):
-/// 列表批量查询(轮询同步)/ 留言回复 / 处理完结 / 凭证图片上传。
+/// 列表批量查询(轮询同步)/ 单笔查询(回调与未完结单刷新) / 留言回复 / 处理完结 / 凭证图片上传。
 ///
 /// ## 状态映射(支付宝原始状态 → 统一状态机)
 /// 支付宝状态值含 FINISH/CLOSE 判定为已完结; 其余按是否已有商家处理痕迹
@@ -128,6 +132,35 @@ public class AlipayComplaintService {
             pageNum++;
         }
         return resp;
+    }
+
+    /// 单笔投诉查询(alipay.security.risk.complaint.info.query)
+    ///
+    /// 按投诉工单ID回查单笔投诉详情; 入参 complainId 即列表同步回传的 id 字符串。
+    public AlipayComplaintItemResp detail(AlipayComplaintDetailReq req) {
+        AlipayClient client = AlipaySdkConfig.buildClient(req.getCredential());
+        AlipaySecurityRiskComplaintInfoQueryModel model = new AlipaySecurityRiskComplaintInfoQueryModel();
+        model.setComplainId(req.getComplaintId());
+        AlipaySecurityRiskComplaintInfoQueryRequest request = new AlipaySecurityRiskComplaintInfoQueryRequest();
+        request.setBizModel(model);
+        // 服务商模式: 注入应用授权令牌
+        if (StrUtil.isNotBlank(req.getCredential().getAppAuthToken())) {
+            request.putOtherTextParam(AlipayConstants.APP_AUTH_TOKEN, req.getCredential().getAppAuthToken());
+        }
+
+        AlipaySecurityRiskComplaintInfoQueryResponse response;
+        try {
+            response = AlipaySdkConfig.execute(client, req.getCredential(), request);
+        } catch (AlipayApiException e) {
+            log.error("支付宝投诉单笔查询异常: complaintId={}, err={}", req.getComplaintId(), e.getErrMsg());
+            throw new SdkCallException(e.getErrMsg(), e);
+        }
+        if (!response.isSuccess()) {
+            log.error("支付宝投诉单笔查询失败: complaintId={}, code={}, subCode={}, subMsg={}",
+                    req.getComplaintId(), response.getCode(), response.getSubCode(), response.getSubMsg());
+            throw new SdkCallException(StrUtil.blankToDefault(response.getSubMsg(), response.getMsg()));
+        }
+        return toItem(response);
     }
 
     /// 留言回复(alipay.security.risk.complaint.reply.send)
@@ -276,6 +309,31 @@ public class AlipayComplaintService {
         // 统一状态映射
         resp.setStatus(mapStatus(item));
         return resp;
+    }
+
+    /// SDK 单笔投诉详情 → 标准化条目
+    ///
+    /// 单笔查询响应为扁平对象, 字段与批量查询条目一致; 转接为批量条目后复用同一映射,
+    /// 避免两份映射逻辑后续漂移。
+    private AlipayComplaintItemResp toItem(AlipaySecurityRiskComplaintInfoQueryResponse item) {
+        ComplaintInfoQueryResponse source = new ComplaintInfoQueryResponse();
+        source.setId(item.getId());
+        source.setTaskId(item.getTaskId());
+        source.setComplainContent(item.getComplainContent());
+        source.setOppositeName(item.getOppositeName());
+        source.setContact(item.getContact());
+        source.setStatus(item.getStatus());
+        source.setStatusDescription(item.getStatusDescription());
+        source.setProcessMessage(item.getProcessMessage());
+        source.setProcessCode(item.getProcessCode());
+        source.setComplainAmount(item.getComplainAmount());
+        source.setLabelTagList(item.getLabelTagList());
+        source.setGmtComplain(item.getGmtComplain());
+        source.setGmtOverdue(item.getGmtOverdue());
+        source.setGmtProcess(item.getGmtProcess());
+        source.setProcessImgUrlList(item.getProcessImgUrlList());
+        source.setComplaintTradeInfoList(item.getComplaintTradeInfoList());
+        return toItem(source);
     }
 
     /// 统一状态映射: 含 FINISH/CLOSE 判定已完结; 否则按商家处理痕迹区分处理中/待处理

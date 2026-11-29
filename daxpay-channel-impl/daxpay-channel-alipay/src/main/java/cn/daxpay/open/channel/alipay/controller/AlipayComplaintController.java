@@ -1,9 +1,11 @@
 package cn.daxpay.open.channel.alipay.controller;
 
+import cn.daxpay.open.channel.alipay.req.AlipayComplaintDetailReq;
 import cn.daxpay.open.channel.alipay.req.AlipayComplaintFinishReq;
 import cn.daxpay.open.channel.alipay.req.AlipayComplaintListReq;
 import cn.daxpay.open.channel.alipay.req.AlipayComplaintReplyReq;
 import cn.daxpay.open.channel.alipay.req.AlipayComplaintUploadImageReq;
+import cn.daxpay.open.channel.alipay.resp.AlipayComplaintItemResp;
 import cn.daxpay.open.channel.alipay.resp.AlipayComplaintListResp;
 import cn.daxpay.open.channel.alipay.resp.AlipayComplaintUploadImageResp;
 import cn.daxpay.open.channel.alipay.service.complaint.AlipayComplaintService;
@@ -31,6 +33,12 @@ public class AlipayComplaintController {
     @PostMapping("/list")
     public DaxResult<AlipayComplaintListResp> list(@Valid @RequestBody AlipayComplaintListReq req) {
         return DaxResult.ok(alipayComplaintService.list(req));
+    }
+
+    /// 单笔投诉查询(按投诉工单ID回查)
+    @PostMapping("/detail")
+    public DaxResult<AlipayComplaintItemResp> detail(@Valid @RequestBody AlipayComplaintDetailReq req) {
+        return DaxResult.ok(alipayComplaintService.detail(req));
     }
 
     /// 留言回复
