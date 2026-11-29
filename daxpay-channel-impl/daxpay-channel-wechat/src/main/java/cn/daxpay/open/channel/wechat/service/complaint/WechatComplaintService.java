@@ -63,8 +63,8 @@ public class WechatComplaintService {
     /// 协商历史分页大小(微信上限 100)
     private static final int NEGO_PAGE_SIZE = 100;
 
-    /// 查询日期参数格式(yyyyMMdd)
-    private static final DateTimeFormatter DATE_PARAM = DateTimeFormatter.ofPattern("yyyyMMdd");
+    /// 查询日期参数格式(微信 complaints-v2 要求 yyyy-MM-dd)
+    private static final DateTimeFormatter DATE_PARAM = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     /// 无偏移时间字面量兜底格式(东八区墙钟)
     private static final DateTimeFormatter FALLBACK_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -92,7 +92,7 @@ public class WechatComplaintService {
 
     /// 分页拉取投诉列表(时间窗内全量聚合, 每条附带协商历史)
     public WechatComplaintListResp list(WechatComplaintListReq req) {
-        WxPayService service = WechatSdkConfig.buildService(req.getCredential());
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
         WechatComplaintListResp resp = new WechatComplaintListResp();
         int offset = 0;
         while (true) {
@@ -183,7 +183,7 @@ public class WechatComplaintService {
                     req.getComplaintId(), req.getImageMediaIds().size());
             throw new ChannelServiceException(ChannelErrorCode.VALIDATE_PARAMS);
         }
-        WxPayService service = WechatSdkConfig.buildService(req.getCredential());
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
         ResponseRequest request = new ResponseRequest();
         request.setComplaintId(req.getComplaintId());
         if (StrUtil.isNotBlank(req.getCredential().getSubMchId())) {
@@ -203,7 +203,7 @@ public class WechatComplaintService {
 
     /// 反馈处理完成(complete)
     public void finish(WechatComplaintFinishReq req) {
-        WxPayService service = WechatSdkConfig.buildService(req.getCredential());
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
         CompleteRequest request = new CompleteRequest();
         request.setComplaintId(req.getComplaintId());
         if (StrUtil.isNotBlank(req.getCredential().getSubMchId())) {
@@ -219,7 +219,7 @@ public class WechatComplaintService {
 
     /// 凭证图片上传(images/upload, 返回 media_id)
     public WechatComplaintImageResp uploadImage(WechatComplaintUploadImageReq req) {
-        WxPayService service = WechatSdkConfig.buildService(req.getCredential());
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
         try (InputStream in = new ByteArrayInputStream(Base64.decode(req.getFileBase64()))) {
             ImageUploadResult result = service.getComplaintsService().uploadResponseImage(in, req.getFileName());
             return new WechatComplaintImageResp().setMediaId(result.getMediaId());
@@ -234,7 +234,7 @@ public class WechatComplaintService {
 
     /// 用户投诉图片代理下载(临时 mediaUrl, downloadV3 拉字节后 Base64 回传)
     public WechatComplaintImageResp downloadImage(WechatComplaintDownloadImageReq req) {
-        WxPayService service = WechatSdkConfig.buildService(req.getCredential());
+        WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
         try (InputStream in = service.downloadV3(req.getMediaUrl())) {
             return new WechatComplaintImageResp().setFileBase64(Base64.encode(in.readAllBytes()));
         } catch (WxPayException e) {

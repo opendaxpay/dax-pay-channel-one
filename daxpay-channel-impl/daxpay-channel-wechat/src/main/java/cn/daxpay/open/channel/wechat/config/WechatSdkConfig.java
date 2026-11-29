@@ -53,6 +53,23 @@ public class WechatSdkConfig {
         return service;
     }
 
+    /// 投诉专用构建: 不要求 appId
+    ///
+    /// 投诉是主动 API 调用(列表/回复/完结/传图/下图), 签名仅需商户号 + 证书, 请求不读 appId;
+    /// 主应用投诉凭证按"不解析应用"口径组装, wxAppId 恒为空, 故不能用 [#buildService] 的必填校验。
+    public static WxPayService buildComplaintService(WechatSdkCredential credential) {
+        // 投诉必填: mchId + apiKeyV3 + 证书(不含 appId)
+        if (StrUtil.hasBlank(credential.getWxMchId(), credential.getApiKeyV3(),
+                credential.getPrivateKey(), credential.getCertSerialNo())) {
+            // 微信: 通道配置无效
+            throw new ChannelServiceException(ChannelErrorCode.INVALID_CONFIG,
+                    "channel.error.wechatInvalidConfig");
+        }
+        WxPayService service = new WxPayServiceImpl();
+        service.setConfig(toConfig(credential));
+        return service;
+    }
+
     /// 凭证 → WxPayConfig(appId 为空时仅影响下单签名, 不影响回调验签)
     private static WxPayConfig toConfig(WechatSdkCredential credential) {
         WxPayConfig config = new WxPayConfig();
