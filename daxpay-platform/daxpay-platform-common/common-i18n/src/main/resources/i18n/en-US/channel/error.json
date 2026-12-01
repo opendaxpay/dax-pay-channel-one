@@ -63,6 +63,8 @@
     "requestHeaderMissing": "Channel transport encrypt: request missing encrypt header"
   },
   "resultUnknown": "Channel result unknown, confirming final status",
+  "rateLimited": "Channel API rate limited, please try again later",
+  "rateLimitedWithDetail": "Channel API rate limited: {0}",
   "wechatPayResultUnknown": "WeChat payment result unknown (order may be paid / auth code already used), confirming final status: {0}",
   "alipayPayResultUnknown": "Alipay payment result unknown (order may be paid / auth code already used), confirming final status: {0}",
 

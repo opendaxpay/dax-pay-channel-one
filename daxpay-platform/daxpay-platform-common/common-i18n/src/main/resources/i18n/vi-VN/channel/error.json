@@ -63,6 +63,8 @@
     "requestHeaderMissing": "Mã hóa truyền tải kênh: yêu cầu thiếu header mã hóa"
   },
   "resultUnknown": "Kết quả xử lý kênh không xác định, đang xác nhận trạng thái cuối cùng",
+  "rateLimited": "API kênh bị giới hạn, vui lòng thử lại sau",
+  "rateLimitedWithDetail": "API kênh bị giới hạn: {0}",
   "wechatPayResultUnknown": "Kết quả thanh toán WeChat không xác định (đơn hàng có thể đã thanh toán/mã ủy quyền đã được sử dụng), đang xác nhận trạng thái cuối cùng: {0}",
   "alipayPayResultUnknown": "Kết quả thanh toán Alipay không xác định (đơn hàng có thể đã thanh toán/mã ủy quyền đã được sử dụng), đang xác nhận trạng thái cuối cùng: {0}",
 

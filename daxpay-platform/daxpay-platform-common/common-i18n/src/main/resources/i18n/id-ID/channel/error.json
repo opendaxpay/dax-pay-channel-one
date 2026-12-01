@@ -63,6 +63,8 @@
     "requestHeaderMissing": "Enkripsi transport saluran: permintaan tanpa header enkripsi"
   },
   "resultUnknown": "Hasil pemrosesan kanal tidak diketahui, sedang mengonfirmasi status akhir",
+  "rateLimited": "API saluran dibatasi, silakan coba lagi nanti",
+  "rateLimitedWithDetail": "API saluran dibatasi: {0}",
   "wechatPayResultUnknown": "Hasil pembayaran WeChat tidak diketahui (pesanan mungkin sudah dibayar/kode otorisasi sudah digunakan), sedang mengonfirmasi status akhir: {0}",
   "alipayPayResultUnknown": "Hasil pembayaran Alipay tidak diketahui (pesanan mungkin sudah dibayar/kode otorisasi sudah digunakan), sedang mengonfirmasi status akhir: {0}",
 

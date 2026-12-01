@@ -63,6 +63,8 @@
     "requestHeaderMissing": "チャネル転送暗号化: リクエストに暗号化ヘッダーがありません"
   },
   "resultUnknown": "チャネル処理結果が不明です。最終状態を確認中です",
+  "rateLimited": "チャネルAPIのレート制限に達しました。しばらくしてから再試行してください",
+  "rateLimitedWithDetail": "チャネルAPIのレート制限: {0}",
   "wechatPayResultUnknown": "微信支付結果が不明です（注文が支払済み/支払コードが使用済みの可能性）。最終状態を確認中です: {0}",
   "alipayPayResultUnknown": "支付宝支付結果が不明です（注文が支払済み/支払コードが使用済みの可能性）。最終状態を確認中です: {0}",
 

@@ -1,6 +1,7 @@
 package cn.daxpay.open.channel.wechat.service.complaint;
 
 import cn.daxpay.open.channel.wechat.config.WechatSdkConfig;
+import cn.daxpay.open.channel.wechat.config.WechatSdkCredential;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintDetailReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintDownloadImageReq;
 import cn.daxpay.open.channel.wechat.req.WechatComplaintFinishReq;
@@ -15,6 +16,7 @@ import cn.daxpay.open.channel.wechat.resp.WechatComplaintListResp;
 import cn.daxpay.open.channel.wechat.resp.WechatComplaintNegoItemResp;
 import cn.daxpay.open.channel.wechat.resp.WechatComplaintNotifyUrlResp;
 import cn.daxpay.open.platform.core.exception.ChannelErrorCode;
+import cn.daxpay.open.platform.core.exception.ChannelRateLimitException;
 import cn.daxpay.open.platform.core.exception.ChannelServiceException;
 import cn.daxpay.open.platform.core.exception.SdkCallException;
 import cn.hutool.core.codec.Base64;
@@ -32,11 +34,20 @@ import com.github.binarywang.wxpay.bean.complaint.ResponseRequest;
 import com.github.binarywang.wxpay.bean.media.ImageUploadResult;
 import com.github.binarywang.wxpay.exception.WxPayException;
 import com.github.binarywang.wxpay.service.WxPayService;
+import com.github.binarywang.wxpay.v3.WxPayV3DownloadHttpGet;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.http.Header;
+import org.apache.http.HttpHeaders;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.util.EntityUtils;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -50,9 +61,9 @@ import java.util.List;
 /// 对接微信支付商户投诉 v2(complaints-v2)系列接口:
 /// 列表查询(轮询同步, 逐单附带协商历史)/ 留言回复 / 反馈完成 / 凭证图片上传与用户图片代理下载。
 ///
-/// ## 服务商模式
-/// 凭证配置 subMchId 时以服务商身份调用, 被诉商户号(complainted_mchid)传 subMchId;
-/// 直连模式不传被诉商户号。
+/// ## 被诉商户号(complainted_mchid)
+/// 服务商模式传特约商户号(sub_mchid); 直连模式传商户自身商户号。
+/// 微信投诉 v2 的列表/回复/完结接口均要求携带该值(直连模式省略会被微信以必填项缺失拒绝)。
 ///
 /// ## 状态映射
 /// complaint_state: PENDING → pending / PROCESSING(PROGRESSING) → processing / PROCESSED(RESOLVED) → finished。
@@ -97,6 +108,10 @@ public class WechatComplaintService {
     /// 回复图片最大张数(微信通道约束)
     private static final int RESPONSE_IMAGES_MAX_SIZE = 4;
 
+    /// 投诉图片资源接口前缀(media_id 下载须拼接为官方地址, 由 SDK 按商户凭证签名)
+    private static final String COMPLAINT_IMAGE_URL_PREFIX =
+            "https://api.mch.weixin.qq.com/v3/merchant-service/images/";
+
     /// 分页拉取投诉列表(时间窗内全量聚合, 每条附带协商历史)
     public WechatComplaintListResp list(WechatComplaintListReq req) {
         WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
@@ -112,14 +127,14 @@ public class WechatComplaintService {
             if (req.getEndTime() != null) {
                 request.setEndDate(toDateParam(req.getEndTime()));
             }
-            // 服务商模式: 被诉子商户号
-            if (StrUtil.isNotBlank(req.getCredential().getSubMchId())) {
-                request.setComplaintedMchid(req.getCredential().getSubMchId());
-            }
+            // 被诉商户号: 服务商模式为特约商户号, 直连模式为商户自身商户号
+            // (WxJava 列表请求会无条件拼接该查询参数, 不设置时会拼成 complained_mchid=null)
+            request.setComplaintedMchid(this.resolveComplaintedMchid(req.getCredential()));
             ComplaintResult result;
             try {
                 result = service.getComplaintsService().queryComplaints(request);
             } catch (WxPayException e) {
+                this.throwIfRateLimited(e);
                 log.error("微信投诉列表查询失败: offset={}", offset, e);
                 throw new SdkCallException(e.getMessage(), e);
             } catch (Exception e) {
@@ -132,8 +147,10 @@ public class WechatComplaintService {
             }
             for (ComplaintDetailResult detail : data) {
                 WechatComplaintItemResp item = toItem(detail);
-                // 协商历史逐单拉取(时间线由主应用按 log_id 幂等落库)
-                item.setNegos(queryNegotiations(service, detail.getComplaintId()));
+                // 协商历史逐单拉取(定时轮询可关闭以降低调用量; 时间线由主应用按 log_id 幂等落库)
+                if (!Boolean.FALSE.equals(req.getWithNegos())) {
+                    item.setNegos(queryNegotiations(service, detail.getComplaintId()));
+                }
                 resp.getItems().add(item);
             }
             Integer total = result.getTotalCount();
@@ -157,6 +174,7 @@ public class WechatComplaintService {
         try {
             result = service.getComplaintsService().getComplaint(detailReq);
         } catch (WxPayException e) {
+            this.throwIfRateLimited(e);
             log.error("微信投诉详情查询失败: complaintId={}", req.getComplaintId(), e);
             throw new SdkCallException(e.getMessage(), e);
         } catch (Exception e) {
@@ -221,9 +239,8 @@ public class WechatComplaintService {
         WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
         ResponseRequest request = new ResponseRequest();
         request.setComplaintId(req.getComplaintId());
-        if (StrUtil.isNotBlank(req.getCredential().getSubMchId())) {
-            request.setComplaintedMchid(req.getCredential().getSubMchId());
-        }
+        // 被诉商户号: 微信要求 body 必带, 服务商模式为特约商户号, 直连模式为商户自身商户号
+        request.setComplaintedMchid(this.resolveComplaintedMchid(req.getCredential()));
         request.setResponseContent(req.getContent());
         if (req.getImageMediaIds() != null && !req.getImageMediaIds().isEmpty()) {
             request.setResponseImages(req.getImageMediaIds());
@@ -231,6 +248,7 @@ public class WechatComplaintService {
         try {
             service.getComplaintsService().submitResponse(request);
         } catch (WxPayException e) {
+            this.throwIfRateLimited(e);
             log.error("微信投诉留言回复失败: complaintId={}", req.getComplaintId(), e);
             throw new SdkCallException(e.getMessage(), e);
         }
@@ -241,12 +259,12 @@ public class WechatComplaintService {
         WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
         CompleteRequest request = new CompleteRequest();
         request.setComplaintId(req.getComplaintId());
-        if (StrUtil.isNotBlank(req.getCredential().getSubMchId())) {
-            request.setComplaintedMchid(req.getCredential().getSubMchId());
-        }
+        // 被诉商户号: 微信要求 body 必带, 服务商模式为特约商户号, 直连模式为商户自身商户号
+        request.setComplaintedMchid(this.resolveComplaintedMchid(req.getCredential()));
         try {
             service.getComplaintsService().complete(request);
         } catch (WxPayException e) {
+            this.throwIfRateLimited(e);
             log.error("微信投诉完结失败: complaintId={}", req.getComplaintId(), e);
             throw new SdkCallException(e.getMessage(), e);
         }
@@ -259,6 +277,7 @@ public class WechatComplaintService {
             ImageUploadResult result = service.getComplaintsService().uploadResponseImage(in, req.getFileName());
             return new WechatComplaintImageResp().setMediaId(result.getMediaId());
         } catch (WxPayException e) {
+            this.throwIfRateLimited(e);
             log.error("微信投诉凭证图片上传失败: fileName={}", req.getFileName(), e);
             throw new SdkCallException(e.getMessage(), e);
         } catch (Exception e) {
@@ -267,15 +286,52 @@ public class WechatComplaintService {
         }
     }
 
-    /// 用户投诉图片代理下载(临时 mediaUrl, downloadV3 拉字节后 Base64 回传)
+    /// 投诉图片代理下载(imageId 为临时 mediaUrl 或回复上传返回的 media_id)
+    ///
+    /// 不走 SDK downloadV3: 其返回的流在 try-with-resources 关闭响应后即不可读(实测 Socket closed),
+    /// 这里自持客户端与响应生命周期, 读完字节再关闭。
     public WechatComplaintImageResp downloadImage(WechatComplaintDownloadImageReq req) {
         WxPayService service = WechatSdkConfig.buildComplaintService(req.getCredential());
-        try (InputStream in = service.downloadV3(req.getMediaUrl())) {
-            return new WechatComplaintImageResp().setFileBase64(Base64.encode(in.readAllBytes()));
-        } catch (WxPayException e) {
-            log.error("微信投诉图片下载失败: mediaUrl={}", req.getMediaUrl(), e);
-            throw new SdkCallException(e.getMessage(), e);
+        // 回复上传接口只返回 media_id 而非 URL, 下载须先转成官方资源接口地址; 临时 mediaUrl 原样透传
+        String mediaUrl = req.getMediaUrl();
+        if (StrUtil.isNotBlank(mediaUrl) && !StrUtil.startWithAnyIgnoreCase(mediaUrl, "http://", "https://")) {
+            mediaUrl = COMPLAINT_IMAGE_URL_PREFIX + URLEncoder.encode(mediaUrl, StandardCharsets.UTF_8);
+        }
+        // 微信 V3 强制校验 Accept / User-Agent(缺失回 400 INVALID_REQUEST), 与 SDK 内部 configureRequest 对齐
+        WxPayV3DownloadHttpGet httpGet = new WxPayV3DownloadHttpGet(mediaUrl);
+        httpGet.addHeader(HttpHeaders.ACCEPT, "application/json");
+        httpGet.addHeader(HttpHeaders.CONTENT_TYPE, "application/json");
+        httpGet.addHeader("User-Agent", "DaxPay-Channel-One/1.0");
+        if (StrUtil.isNotBlank(req.getCredential().getCertSerialNo())) {
+            httpGet.addHeader("Wechatpay-Serial", req.getCredential().getCertSerialNo());
+        }
+        httpGet.setConfig(RequestConfig.custom()
+                .setConnectionRequestTimeout(10_000)
+                .setConnectTimeout(10_000)
+                .setSocketTimeout(30_000)
+                .build());
+        try (CloseableHttpClient httpClient = service.getConfig().initApiV3HttpClient();
+             CloseableHttpResponse response = httpClient.execute(httpGet)) {
+            int statusCode = response.getStatusLine().getStatusCode();
+            Header contentType = response.getFirstHeader(HttpHeaders.CONTENT_TYPE);
+            boolean jsonContent = contentType != null && contentType.getValue() != null
+                    && contentType.getValue().contains("application/json");
+            if (statusCode == 200 && !jsonContent) {
+                return new WechatComplaintImageResp()
+                        .setFileBase64(Base64.encode(EntityUtils.toByteArray(response.getEntity())));
+            }
+            String body = response.getEntity() == null ? ""
+                    : EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+            // 微信业务失败与限流均以 JSON 体返回, 需在子应用侧区分限流并透传
+            if (StrUtil.containsAny(body, "FREQUENCY_LIMIT_EXCEED", "频率过快", "270924289")) {
+                throw new ChannelRateLimitException(StrUtil.blankToDefault(body, "FREQUENCY_LIMIT_EXCEED"));
+            }
+            log.error("微信投诉图片下载失败: mediaUrl={}, status={}, body={}", mediaUrl, statusCode, body);
+            throw new SdkCallException(StrUtil.blankToDefault(body, "微信投诉图片下载失败"));
+        } catch (ChannelRateLimitException e) {
+            throw e;
         } catch (Exception e) {
+            log.error("微信投诉图片下载异常: mediaUrl={}", mediaUrl, e);
             throw new SdkCallException(e.getMessage(), e);
         }
     }
@@ -293,6 +349,7 @@ public class WechatComplaintService {
             ComplaintNotifyUrlResult result = service.getComplaintsService().addComplaintNotifyUrl(request);
             return toNotifyUrlResp(result);
         } catch (WxPayException e) {
+            this.throwIfRateLimited(e);
             log.error("微信投诉通知地址注册失败: url={}", req.getUrl(), e);
             throw new SdkCallException(e.getMessage(), e);
         }
@@ -304,6 +361,7 @@ public class WechatComplaintService {
         try {
             return toNotifyUrlResp(service.getComplaintsService().getComplaintNotifyUrl());
         } catch (WxPayException e) {
+            this.throwIfRateLimited(e);
             log.error("微信投诉通知地址查询失败", e);
             throw new SdkCallException(e.getMessage(), e);
         }
@@ -315,12 +373,35 @@ public class WechatComplaintService {
         try {
             service.getComplaintsService().deleteComplaintNotifyUrl();
         } catch (WxPayException e) {
+            this.throwIfRateLimited(e);
             log.error("微信投诉通知地址删除失败", e);
             throw new SdkCallException(e.getMessage(), e);
         }
     }
 
     // ==================== 转换 ====================
+
+    /// 限流识别: 命中微信 429 错误码/官方数字码/文案时直接抛 [ChannelRateLimitException]
+    ///
+    /// 官方投诉错误码页对限流给出数字码 270924289, 实际接口返回 FREQUENCY_LIMIT_EXCEED, 两者都要识别;
+    /// 主应用据此做商户维度冷却与指数退避, 不与普通 SDK 调用失败混淆。
+    private void throwIfRateLimited(WxPayException e) {
+        String errCode = e.getErrCode();
+        String message = e.getMessage();
+        if ("FREQUENCY_LIMIT_EXCEED".equalsIgnoreCase(errCode)
+                || StrUtil.contains(message, "频率过快")
+                || StrUtil.contains(message, "270924289")) {
+            throw new ChannelRateLimitException(StrUtil.blankToDefault(message, errCode), e);
+        }
+    }
+
+    /// 被诉商户号: 服务商模式取特约商户号(sub_mchid), 直连模式取商户自身商户号
+    ///
+    /// 微信投诉 v2 的列表/留言回复/反馈完成接口均要求携带该值;
+    /// 直连模式凭证 subMchId 为空, 取 wxMchId(即被诉商户自身的商户号)。
+    private String resolveComplaintedMchid(WechatSdkCredential credential) {
+        return StrUtil.blankToDefault(credential.getSubMchId(), credential.getWxMchId());
+    }
 
     /// SDK 投诉详情 → 标准化条目
     private WechatComplaintItemResp toItem(ComplaintDetailResult detail) {

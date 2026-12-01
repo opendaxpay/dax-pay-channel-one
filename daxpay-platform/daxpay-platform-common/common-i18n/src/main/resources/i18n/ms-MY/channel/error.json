@@ -63,6 +63,8 @@
     "requestHeaderMissing": "Penyulitan pengangkutan saluran: permintaan tiada pengepala penyulitan"
   },
   "resultUnknown": "Keputusan pemprosesan saluran tidak diketahui, sedang mengesahkan status akhir",
+  "rateLimited": "API saluran dihadkan, sila cuba lagi kemudian",
+  "rateLimitedWithDetail": "API saluran dihadkan: {0}",
   "wechatPayResultUnknown": "Keputusan pembayaran WeChat tidak diketahui (pesanan mungkin telah dibayar/kod kebenaran telah digunakan), sedang mengesahkan status akhir: {0}",
   "alipayPayResultUnknown": "Keputusan pembayaran Alipay tidak diketahui (pesanan mungkin telah dibayar/kod kebenaran telah digunakan), sedang mengesahkan status akhir: {0}",
 

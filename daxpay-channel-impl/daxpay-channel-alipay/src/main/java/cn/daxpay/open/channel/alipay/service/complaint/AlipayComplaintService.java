@@ -273,7 +273,8 @@ public class AlipayComplaintService {
                 .setPayerContact(item.getContact())
                 .setChannelStatus(item.getStatus())
                 .setChannelStatusDesc(item.getStatusDescription())
-                .setProcessMessage(item.getProcessMessage());
+                .setProcessMessage(item.getProcessMessage())
+                .setUpgradeContent(item.getUpgradeContent());
         // 投诉理由摘要(全文截断)
         if (StrUtil.isNotBlank(item.getComplainContent())) {
             String reason = item.getComplainContent().length() > REASON_MAX_LEN
@@ -333,7 +334,11 @@ public class AlipayComplaintService {
         source.setGmtProcess(item.getGmtProcess());
         source.setProcessImgUrlList(item.getProcessImgUrlList());
         source.setComplaintTradeInfoList(item.getComplaintTradeInfoList());
-        return toItem(source);
+        source.setUpgradeContent(item.getUpgradeContent());
+        AlipayComplaintItemResp resp = toItem(source);
+        // 投诉详情链接仅单笔查询返回(批量查询无此字段)
+        resp.setComplainUrl(item.getComplainUrl());
+        return resp;
     }
 
     /// 统一状态映射: 含 FINISH/CLOSE 判定已完结; 否则按商家处理痕迹区分处理中/待处理
