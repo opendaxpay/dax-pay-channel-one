@@ -27,7 +27,7 @@ public class WechatComplaintItemResp {
     /// 微信支付订单号(transaction_id, 取首条, 可空)
     private String outOrderNo;
 
-    /// 投诉涉及金额(分, apply_refund_amount, 可空)
+    /// 投诉涉及金额(分, 申请退款金额优先, 未申请退款时取关联订单金额, 可空)
     private Long amount;
 
     /// 投诉类型(problem_type, 可空)

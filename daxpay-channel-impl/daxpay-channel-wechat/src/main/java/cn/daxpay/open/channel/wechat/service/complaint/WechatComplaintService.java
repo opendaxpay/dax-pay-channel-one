@@ -338,9 +338,18 @@ public class WechatComplaintService {
             resp.setComplaintReason(content.length() > REASON_MAX_LEN
                     ? content.substring(0, REASON_MAX_LEN) : content);
         }
-        // 金额(分)
+        // 首条关联交易作为订单关联
+        ComplaintDetailResult.ComplaintOrder complaintOrder = null;
+        if (detail.getComplaintOrderInfo() != null && !detail.getComplaintOrderInfo().isEmpty()) {
+            complaintOrder = detail.getComplaintOrderInfo().get(0);
+            resp.setOutTradeNo(complaintOrder.getOutTradeNo())
+                    .setOutOrderNo(complaintOrder.getTransactionId());
+        }
+        // 金额(分): 申请退款金额优先(仅退款类投诉有值), 未申请退款时兜底关联订单金额, 避免列表金额空缺
         if (detail.getApplyRefundAmount() != null) {
             resp.setAmount(detail.getApplyRefundAmount().longValue());
+        } else if (complaintOrder != null && complaintOrder.getAmount() != null) {
+            resp.setAmount(complaintOrder.getAmount().longValue());
         }
         // 时间(投诉发生时间)
         resp.setComplaintTime(parseWxTime(detail.getComplaintTime()));
@@ -351,12 +360,6 @@ public class WechatComplaintService {
                     resp.getImageUrls().addAll(media.getMediaUrl());
                 }
             }
-        }
-        // 首条关联交易作为订单关联
-        if (detail.getComplaintOrderInfo() != null && !detail.getComplaintOrderInfo().isEmpty()) {
-            ComplaintDetailResult.ComplaintOrder order = detail.getComplaintOrderInfo().get(0);
-            resp.setOutTradeNo(order.getOutTradeNo())
-                    .setOutOrderNo(order.getTransactionId());
         }
         return resp;
     }
